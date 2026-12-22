@@ -64,12 +64,14 @@ jobs:
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
           cargo build --release --target aarch64-apple-darwin
           cargo build --release --target x86_64-apple-darwin
-          mkdir -p dist
+          mkdir -p staging dist
           lipo -create \
-            -output dist/browser \
+            -output staging/browser \
             target/aarch64-apple-darwin/release/browser \
             target/x86_64-apple-darwin/release/browser
-          lipo -info dist/browser
+          lipo -info staging/browser
+          chmod +x staging/browser
+          zip -j9 "dist/${{ matrix.artifact }}.zip" staging/browser
     
       - name: Build (Linux / Windows)
         if: matrix.universal != true
@@ -79,9 +81,10 @@ jobs:
           cargo build --release --target ${{ matrix.target }}
           mkdir -p dist
           if [ "$RUNNER_OS" = "Windows" ]; then
-            cp target/${{ matrix.target }}/release/browser.exe dist/
+            pwsh -NoProfile -Command "Compress-Archive -Path 'target/${{ matrix.target }}/release/browser.exe' -DestinationPath 'dist/${{ matrix.artifact }}.zip' -Force"
           else
-            cp target/${{ matrix.target }}/release/browser dist/
+            chmod +x target/${{ matrix.target }}/release/browser
+            tar -czf "dist/${{ matrix.artifact }}.tar.gz" -C "target/${{ matrix.target }}/release" browser
           fi
     
       - name: Upload artifact
@@ -89,3 +92,22 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           path: dist/*
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
