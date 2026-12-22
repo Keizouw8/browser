@@ -1,3 +1,5 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use egui_winit::winit;
 use std::sync::Arc;
 use winit::application::ApplicationHandler;
